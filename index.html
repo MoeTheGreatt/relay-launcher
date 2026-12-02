@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Relay</title>
+<meta name="robots" content="noindex">
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fcfaf4; color: #2b2a27; font: 16px/1.45 system-ui, -apple-system, sans-serif; }
+  main { max-width: 22rem; padding: 1.5rem; text-align: center; }
+  ul { list-style: none; padding: 0; margin: 1rem 0 0; text-align: left; }
+  li { padding: .35rem 0; display: flex; justify-content: space-between; gap: 1rem; }
+  a { color: inherit; }
+  .muted { color: #8a857a; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1 style="font-size:1.3rem;margin:0 0 .4rem">Relay</h1>
+  <p id="msg">Finding the Relay host that is running…</p>
+  <ul id="hosts"></ul>
+  <p class="muted">This page holds no data and no keys. It only checks which of your Relay hosts answers and opens it.</p>
+</main>
+<script>
+// Relay launcher (2026-12-02), published on GitHub Pages. Hosts in priority order, as in cluster.json.
+var HOSTS = [
+  { id: "pc", name: "Home PC", url: "https://moe.tail8913ee.ts.net:10000" },
+  { id: "handheld", name: "Handheld", url: "https://moe-handheld.tail8913ee.ts.net" },
+  { id: "vps", name: "VPS", url: "https://vmi3041754.tail8913ee.ts.net:8443" }
+];
+var list = document.getElementById("hosts"), msg = document.getElementById("msg");
+function probe(h) {
+  var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 6000);
+  return fetch(h.url + "/_relay/cluster/status", { cache: "no-store", signal: c.signal, credentials: "omit" })
+    .then(function (r) { return r.ok ? r.json() : null; }, function () { return null; })
+    .finally(function () { clearTimeout(t); });
+}
+var rows = HOSTS.map(function (h) {
+  var li = document.createElement("li");
+  li.innerHTML = '<a></a><span class="muted">checking…</span>';
+  li.firstChild.href = h.url + "/"; li.firstChild.textContent = h.name;
+  list.appendChild(li); return li.lastChild;
+});
+Promise.all(HOSTS.map(function (h, i) {
+  return probe(h).then(function (s) {
+    rows[i].textContent = !s ? "offline" : s.role === "leader" ? "running Relay" : s.leader ? "online (forwards to " + s.leader.id + ")" : "online, no leader yet";
+    return s;
+  });
+})).then(function (all) {
+  // Prefer the leader itself; any live host also works because it forwards to the leader.
+  var pick = all.findIndex(function (s) { return s && s.role === "leader"; });
+  if (pick < 0) pick = all.findIndex(function (s) { return s && s.leader; });
+  if (pick < 0) { msg.textContent = "No Relay host answers right now. Try again in a minute."; return; }
+  msg.textContent = "Opening Relay on " + HOSTS[pick].name + "…";
+  location.replace(HOSTS[pick].url + "/" + location.search + location.hash);
+});
+</script>
+</body>
+</html>
